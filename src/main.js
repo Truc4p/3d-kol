@@ -81,10 +81,10 @@ figure.position.x = 0.55;
 scene.add(figure);
 
 const skin = new THREE.MeshPhysicalMaterial({
-  color: '#dcae8c',
-  roughness: 0.54,
-  sheen: 0.12,
-  sheenColor: '#f2c8a9',
+  color: '#e8b99a',
+  roughness: 0.62,
+  sheen: 0.18,
+  sheenColor: '#f6d2b1',
 });
 const satin = new THREE.MeshPhysicalMaterial({
   color: '#f6eddf',
@@ -101,13 +101,9 @@ const gold = new THREE.MeshStandardMaterial({
 });
 const hair = new THREE.MeshStandardMaterial({
   color: '#38261f',
-  roughness: 0.4,
+  roughness: 0.48,
 });
 const dark = new THREE.MeshStandardMaterial({ color: '#38241e', roughness: 0.7 });
-const iris = new THREE.MeshStandardMaterial({ color: '#76513d', roughness: 0.4 });
-const eyeGlint = new THREE.MeshBasicMaterial({ color: '#fff8e9' });
-const lips = new THREE.MeshStandardMaterial({ color: '#a65e57', roughness: 0.48 });
-const teeth = new THREE.MeshStandardMaterial({ color: '#fff1df', roughness: 0.36 });
 
 function addMesh(geometry, material, parent = figure, castShadow = true) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -129,47 +125,20 @@ function makeTube(points, radius, material, parent = figure, segments = 48) {
   return addMesh(new THREE.TubeGeometry(curve, segments, radius, 6, false), material, parent);
 }
 
-function makeVariableTube(points, radii, material, parent = figure, segments = 48, sides = 16) {
-  const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
-  const frames = curve.computeFrenetFrames(segments, false);
-  const positions = [];
-  const indices = [];
-
-  for (let section = 0; section <= segments; section += 1) {
-    const t = section / segments;
-    const radiusPosition = t * (radii.length - 1);
-    const radiusIndex = Math.min(Math.floor(radiusPosition), radii.length - 2);
-    const radiusMix = radiusPosition - radiusIndex;
-    const radius = THREE.MathUtils.lerp(radii[radiusIndex], radii[radiusIndex + 1], radiusMix);
-    const center = curve.getPointAt(t);
-
-    for (let side = 0; side <= sides; side += 1) {
-      const angle = (side / sides) * Math.PI * 2;
-      const normal = frames.normals[section]
-        .clone()
-        .multiplyScalar(Math.cos(angle))
-        .addScaledVector(frames.binormals[section], Math.sin(angle));
-      positions.push(
-        center.x + normal.x * radius,
-        center.y + normal.y * radius,
-        center.z + normal.z * radius,
-      );
-    }
-  }
-
-  for (let section = 0; section < segments; section += 1) {
-    for (let side = 0; side < sides; side += 1) {
-      const a = section * (sides + 1) + side;
-      const b = a + sides + 1;
-      indices.push(a, a + 1, b, b, a + 1, b + 1);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return addMesh(geometry, material, parent);
+function limb(start, end, radiusStart, radiusEnd, material = skin, parent = figure) {
+  const from = new THREE.Vector3(...start);
+  const to = new THREE.Vector3(...end);
+  const direction = new THREE.Vector3().subVectors(to, from);
+  const mesh = addMesh(
+    new THREE.CylinderGeometry(radiusEnd, radiusStart, direction.length(), 20, 1, false),
+    material,
+    parent,
+  );
+  mesh.position.copy(from).add(to).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+  ellipsoid(parent, material, start, [radiusStart, radiusStart, radiusStart], 20);
+  ellipsoid(parent, material, end, [radiusEnd, radiusEnd, radiusEnd], 20);
+  return mesh;
 }
 
 function lathe(points, material, position = [0, 0, 0]) {
@@ -199,9 +168,7 @@ function createSkirt() {
         0.03 * Math.sin(angle * 31 - t * 5) +
         0.018 * Math.cos(angle * 11 + t * 13);
       const flare = 0.38 + 2.02 * Math.pow(t, 1.08) + pleat * Math.sin(t * Math.PI * 0.82);
-      const train =
-        (Math.max(0, Math.cos(angle)) * 0.82 + Math.max(0, -Math.sin(angle)) * 0.28) *
-        Math.pow(t, 4);
+      const train = Math.max(0, -Math.sin(angle)) * 0.52 * Math.pow(t, 4);
       const radius = flare + train;
       const x = Math.cos(angle) * radius * 1.08;
       const z = Math.sin(angle) * radius * 0.59;
@@ -234,25 +201,18 @@ function createSkirt() {
       const y = 2.17 - 2.0 * t;
       const pleat = 0.075 * Math.sin(angle * 19 + t * 7) + 0.03 * Math.sin(angle * 31 - t * 5);
       const radius = 0.38 + 2.02 * Math.pow(t, 1.08) + pleat * Math.sin(t * Math.PI * 0.82);
-      const train =
-        (Math.max(0, Math.cos(angle)) * 0.82 + Math.max(0, -Math.sin(angle)) * 0.28) *
-        Math.pow(t, 4);
+      const train = Math.max(0, -Math.sin(angle)) * 0.52 * Math.pow(t, 4);
       const r = radius + train + 0.012;
       points.push([Math.cos(angle) * r * 1.08, y, Math.sin(angle) * r * 0.59]);
     }
-    const accent = seam % 6 === 0;
-    makeTube(points, accent ? 0.004 : 0.003, accent ? gold : satin, figure, 56);
+    makeTube(points, seam % 4 === 0 ? 0.007 : 0.003, seam % 4 === 0 ? gold : satin, figure, 56);
   }
 
   const hem = [];
   for (let step = 0; step <= 144; step += 1) {
     const angle = (step / 144) * Math.PI * 2;
     const t = 1;
-    const radius =
-      0.38 +
-      2.02 +
-      Math.max(0, Math.cos(angle)) * 0.82 +
-      Math.max(0, -Math.sin(angle)) * 0.28;
+    const radius = 0.38 + 2.02 + Math.max(0, -Math.sin(angle)) * 0.52;
     const y = 0.12 - 0.035 * Math.sin(angle * 13);
     hem.push([Math.cos(angle) * radius * 1.08, y, Math.sin(angle) * radius * 0.59]);
   }
@@ -288,31 +248,16 @@ function createBodice() {
   );
   bodice.material = satin;
 
-  for (let row = 0; row < 21; row += 1) {
-    const y = 2.15 + row * 0.041;
-    const radiusProfile = [
-      [2.15, 0.33],
-      [2.42, 0.34],
-      [2.69, 0.41],
-      [2.82, 0.4],
-      [2.97, 0.34],
-    ];
-    let profileIndex = radiusProfile.findIndex(([profileY]) => profileY >= y);
-    profileIndex = Math.max(1, profileIndex);
-    const [lowerY, lowerRadius] = radiusProfile[profileIndex - 1];
-    const [upperY, upperRadius] = radiusProfile[profileIndex];
-    const radius = THREE.MathUtils.lerp(lowerRadius, upperRadius, (y - lowerY) / (upperY - lowerY));
+  for (let row = 0; row < 17; row += 1) {
+    const y = 2.17 + row * 0.048;
+    const r = y < 2.42 ? 0.335 : 0.405 - Math.max(0, y - 2.68) * 0.34;
     const points = [];
     for (let step = 0; step <= 56; step += 1) {
       const angle = (step / 56) * Math.PI * 2;
-      const wave = 0.012 * Math.sin(angle * 7 + row * 0.45);
-      points.push([
-        Math.cos(angle) * (radius + wave),
-        y + 0.008 * Math.sin(angle * 5 + row * 0.38),
-        Math.sin(angle) * (radius + wave),
-      ]);
+      const wave = 0.01 * Math.sin(angle * 7 + row * 0.45);
+      points.push([Math.cos(angle) * (r + wave), y + 0.01 * Math.sin(angle * 5 + row * 0.38), Math.sin(angle) * (r + wave)]);
     }
-    makeTube(points, row % 4 === 0 ? 0.006 : 0.0035, gold, figure, 72);
+    makeTube(points, row % 4 === 0 ? 0.009 : 0.005, gold, figure, 72);
   }
 
   for (const side of [-1, 1]) {
@@ -324,7 +269,7 @@ function createBodice() {
         [side * 0.37, 2.89, 0],
         [side * 0.31, 3.02, 0],
       ],
-      0.005,
+      0.008,
       gold,
       figure,
       48,
@@ -340,34 +285,25 @@ function createShouldersAndArms() {
     const elbow = [side * 0.72, 2.49, 0.04];
     const wrist = side < 0 ? [-1.14, 2.35, 0.18] : [1.01, 2.2, 0.2];
     const hand = side < 0 ? [-1.29, 2.28, 0.24] : [1.17, 2.12, 0.25];
-    makeVariableTube(
-      [shoulder, elbow, wrist, hand],
-      [0.115, 0.095, 0.058, 0.037],
-      skin,
-      figure,
-      64,
-      20,
-    );
+    limb(shoulder, elbow, 0.13, 0.09);
+    limb(elbow, wrist, 0.09, 0.055);
+    limb(wrist, hand, 0.055, 0.045);
     for (let finger = 0; finger < 3; finger += 1) {
       const spread = (finger - 1) * 0.045;
-      makeVariableTube(
-        [
-          [hand[0], hand[1] - 0.015, hand[2]],
-          [hand[0] + side * spread, hand[1] - 0.09 + Math.abs(finger - 1) * 0.025, hand[2] + 0.015],
-        ],
-        [0.014, 0.008],
+      limb(
+        [hand[0], hand[1] - 0.015, hand[2]],
+        [hand[0] + side * spread, hand[1] - 0.09 + Math.abs(finger - 1) * 0.025, hand[2] + 0.015],
+        0.018,
+        0.011,
         skin,
-        figure,
-        14,
-        8,
       );
     }
   }
 
   for (const side of [-1, 1]) {
     const drape = addMesh(new THREE.SphereGeometry(1, 28, 18), satin);
-    drape.position.set(side * 0.4, 2.84, 0.015);
-    drape.scale.set(0.17, 0.082, 0.15);
+    drape.position.set(side * 0.4, 2.82, 0.015);
+    drape.scale.set(0.16, 0.095, 0.15);
     drape.rotation.z = side * -0.24;
   }
 
@@ -392,15 +328,6 @@ function createHeadAndHair() {
   // The head and facial details face toward the camera (+Z).
   const head = ellipsoid(figure, skin, [0, 3.64, 0.02], [0.255, 0.335, 0.24], 48);
   head.scale.x = 0.245;
-  const headVertices = head.geometry.attributes.position;
-  for (let vertex = 0; vertex < headVertices.count; vertex += 1) {
-    const y = headVertices.getY(vertex);
-    if (y < 0) {
-      headVertices.setX(vertex, headVertices.getX(vertex) * (1 + y * 0.13));
-    }
-  }
-  headVertices.needsUpdate = true;
-  head.geometry.computeVertexNormals();
 
   const neck = addMesh(new THREE.CylinderGeometry(0.105, 0.12, 0.28, 24), skin);
   neck.position.set(0, 3.25, 0.01);
@@ -408,37 +335,24 @@ function createHeadAndHair() {
   ellipsoid(figure, hair, [0, 3.68, -0.055], [0.27, 0.34, 0.25], 40);
   ellipsoid(figure, hair, [0, 3.87, 0.015], [0.265, 0.18, 0.235], 40);
 
-  // Fine, overlapping fringe follows the hairline instead of forming separate locks.
+  // Soft fringe and face-framing strands.
   for (let section = 0; section < 7; section += 1) {
     const x = -0.18 + section * 0.06;
-    const side = x / 0.255;
-    const topY = 3.88 - Math.abs(side) * 0.05;
-    const endY = 3.775 + 0.018 * Math.cos(section * 0.75);
-    makeVariableTube(
-      [
-        [x * 0.82, topY, 0.17],
-        [x, topY - 0.045, 0.215],
-        [x * 1.04, endY, 0.205],
-      ],
-      [0.016, 0.014, 0.004],
-      hair,
-      figure,
-      16,
-      8,
-    );
+    const y = 3.83 + 0.035 * Math.cos(section * 0.8);
+    const fringe = ellipsoid(figure, hair, [x, y, 0.17], [0.052, 0.14, 0.08], 20);
+    fringe.rotation.z = (section - 3) * 0.12;
   }
   for (const side of [-1, 1]) {
-    makeVariableTube(
+    makeTube(
       [
         [side * 0.21, 3.74, 0.13],
-        [side * 0.23, 3.58, 0.16],
-        [side * 0.19, 3.42, 0.12],
+        [side * 0.24, 3.57, 0.15],
+        [side * 0.2, 3.42, 0.12],
       ],
-      [0.035, 0.03, 0.012],
+      0.027,
       hair,
       figure,
       24,
-      10,
     );
   }
 
@@ -446,34 +360,19 @@ function createHeadAndHair() {
   for (let braid = 0; braid < 9; braid += 1) {
     const y = 3.58 - braid * 0.105;
     const x = -0.22 - 0.08 * Math.sin(braid * 0.5);
-    const bead = ellipsoid(figure, hair, [x, y, -0.06], [0.052, 0.08, 0.06], 24);
+    const bead = ellipsoid(figure, hair, [x, y, -0.06], [0.085, 0.12, 0.09], 20);
     bead.rotation.z = -0.28;
   }
 
   for (const side of [-1, 1]) {
-    ellipsoid(figure, skin, [side * 0.238, 3.62, 0.005], [0.038, 0.06, 0.035], 20);
-    ellipsoid(figure, skin, [side * 0.25, 3.62, 0.025], [0.018, 0.034, 0.02], 16);
-    ellipsoid(figure, dark, [side * 0.092, 3.665, 0.239], [0.027, 0.021, 0.012], 24);
-    ellipsoid(figure, iris, [side * 0.092, 3.665, 0.25], [0.012, 0.015, 0.006], 16);
-    ellipsoid(figure, eyeGlint, [side * 0.087, 3.672, 0.255], [0.003, 0.0035, 0.002], 12);
+    ellipsoid(figure, dark, [side * 0.095, 3.66, 0.228], [0.026, 0.018, 0.012], 20);
     makeTube(
       [
-        [side * 0.058, 3.688, 0.236],
-        [side * 0.092, 3.707, 0.24],
-        [side * 0.127, 3.689, 0.232],
+        [side * 0.066, 3.69, 0.232],
+        [side * 0.095, 3.704, 0.235],
+        [side * 0.126, 3.69, 0.229],
       ],
-      0.008,
-      hair,
-      figure,
-      12,
-    );
-    makeTube(
-      [
-        [side * 0.06, 3.712, 0.231],
-        [side * 0.092, 3.723, 0.237],
-        [side * 0.125, 3.709, 0.23],
-      ],
-      0.008,
+      0.006,
       hair,
       figure,
       12,
@@ -481,45 +380,20 @@ function createHeadAndHair() {
     ellipsoid(figure, gold, [side * 0.235, 3.59, 0.12], [0.019, 0.04, 0.016], 16);
   }
 
-  makeVariableTube(
+  const nose = addMesh(new THREE.SphereGeometry(0.03, 16, 12), skin);
+  nose.position.set(0, 3.6, 0.25);
+  nose.scale.set(0.65, 1.2, 0.7);
+  makeTube(
     [
-      [0, 3.682, 0.238],
-      [0, 3.62, 0.257],
-      [0, 3.574, 0.27],
+      [-0.058, 3.535, 0.228],
+      [-0.025, 3.521, 0.24],
+      [0.02, 3.521, 0.24],
+      [0.058, 3.538, 0.228],
     ],
-    [0.014, 0.012, 0.021],
-    skin,
+    0.009,
+    new THREE.MeshStandardMaterial({ color: '#a94f49', roughness: 0.55 }),
     figure,
-    18,
-    10,
-  );
-  ellipsoid(figure, skin, [0, 3.574, 0.27], [0.028, 0.018, 0.021], 20);
-  ellipsoid(figure, teeth, [0, 3.537, 0.253], [0.036, 0.009, 0.004], 20);
-  makeVariableTube(
-    [
-      [-0.058, 3.535, 0.239],
-      [-0.025, 3.544, 0.251],
-      [0, 3.536, 0.254],
-      [0.025, 3.544, 0.251],
-      [0.058, 3.535, 0.239],
-    ],
-    [0.002, 0.008, 0.004, 0.008, 0.002],
-    lips,
-    figure,
-    28,
-    8,
-  );
-  makeVariableTube(
-    [
-      [-0.046, 3.529, 0.242],
-      [0, 3.516, 0.252],
-      [0.046, 3.529, 0.242],
-    ],
-    [0.002, 0.008, 0.002],
-    lips,
-    figure,
-    16,
-    8,
+    20,
   );
 
   makeTube(
